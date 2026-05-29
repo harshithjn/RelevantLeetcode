@@ -357,10 +357,13 @@ function renderGridView() {
             </div>
 
             <div class="problem-companies">
-                <div style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.5rem;">Top Companies:</div>
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
+                    <span>Top Companies:</span>
+                    <button class="view-all-link" onclick="openCompaniesModal('${encodeURIComponent(problem.title)}')">View All</button>
+                </div>
                 <div class="companies-list">
                     ${problem.companies.slice(0, 6).map(company => `<span class="company-tag">${company}</span>`).join('')}
-                    ${problem.companies.length > 6 ? `<span class="company-tag">+${problem.companies.length - 6}</span>` : ''}
+                    ${problem.companies.length > 6 ? `<span class="company-tag overflow-badge" onclick="openCompaniesModal('${encodeURIComponent(problem.title)}')">+${problem.companies.length - 6}</span>` : ''}
                 </div>
             </div>
 
@@ -654,4 +657,145 @@ document.addEventListener('DOMContentLoaded', () => {
             renderProblems();
         };
     });
+
+    // Modal Event Listeners
+    const modal = document.getElementById('companiesModal');
+    const modalCloseBtn = document.getElementById('modalCloseBtn');
+    const modalSearchInput = document.getElementById('modalSearchInput');
+    const modalSearchClear = document.getElementById('modalSearchClear');
+
+    modalCloseBtn?.addEventListener('click', closeCompaniesModal);
+    
+    // Close modal on backdrop click
+    modal?.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            closeCompaniesModal();
+        }
+    });
+
+    // Modal search
+    modalSearchInput?.addEventListener('input', (e) => {
+        renderModalCompanies(e.target.value);
+    });
+
+    modalSearchClear?.addEventListener('click', () => {
+        modalSearchInput.value = '';
+        renderModalCompanies('');
+        modalSearchInput.focus();
+    });
 });
+
+// Modal Logic and Accessibility
+let activeModalProblem = null;
+
+function getCompanyColor(companyName) {
+    let hash = 0;
+    for (let i = 0; i < companyName.length; i++) {
+        hash = companyName.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    // vibrant HSL parameters to match premium dark-mode backgrounds
+    const h = Math.abs(hash % 360);
+    const s = 65;
+    const l = 45;
+    return `hsl(${h}, ${s}%, ${l}%)`;
+}
+
+function openCompaniesModal(encodedTitle) {
+    const title = decodeURIComponent(encodedTitle);
+    const problem = allProblems.find(p => p.title === title);
+    if (!problem) return;
+
+    activeModalProblem = problem;
+    
+    const modal = document.getElementById('companiesModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalSubtitle = document.getElementById('modalSubtitle');
+    const modalSearchInput = document.getElementById('modalSearchInput');
+    
+    if (modalTitle) modalTitle.textContent = problem.title;
+    if (modalSubtitle) modalSubtitle.textContent = `${problem.companies.length} companies ask this question`;
+    if (modalSearchInput) modalSearchInput.value = '';
+    
+    renderModalCompanies('');
+    
+    if (modal) {
+        modal.classList.add('active');
+        modal.setAttribute('aria-hidden', 'false');
+        
+        // Focus the search input inside modal for keyboard convenience
+        setTimeout(() => {
+            modalSearchInput?.focus();
+        }, 50);
+
+        setupFocusTrap(modal);
+    }
+}
+
+function closeCompaniesModal() {
+    const modal = document.getElementById('companiesModal');
+    if (!modal) return;
+    
+    modal.classList.remove('active');
+    modal.setAttribute('aria-hidden', 'true');
+    activeModalProblem = null;
+}
+
+function renderModalCompanies(filterText = '') {
+    const container = document.getElementById('modalCompaniesList');
+    if (!container || !activeModalProblem) return;
+
+    const filtered = activeModalProblem.companies.filter(company => 
+        company.toLowerCase().includes(filterText.toLowerCase())
+    );
+
+    const clearBtn = document.getElementById('modalSearchClear');
+    if (clearBtn) {
+        clearBtn.style.display = filterText ? 'block' : 'none';
+    }
+
+    if (filtered.length === 0) {
+        container.innerHTML = `
+            <div class="modal-empty-state">
+                <i class="fas fa-search-minus"></i>
+                <p>No companies match "${filterText}"</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = filtered.map(company => {
+        return `<span class="modal-company-tag">${company}</span>`;
+    }).join('');
+}
+
+function setupFocusTrap(modal) {
+    const focusableElementsString = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const focusableElements = modal.querySelectorAll(focusableElementsString);
+    if (focusableElements.length === 0) return;
+    
+    const firstFocusableElement = focusableElements[0];
+    const lastFocusableElement = focusableElements[focusableElements.length - 1];
+
+    modal.onkeydown = function(e) {
+        if (e.key === 'Tab') {
+            if (e.shiftKey) { // Shift + Tab
+                if (document.activeElement === firstFocusableElement) {
+                    lastFocusableElement.focus();
+                    e.preventDefault();
+                }
+            } else { // Tab
+                if (document.activeElement === lastFocusableElement) {
+                    firstFocusableElement.focus();
+                    e.preventDefault();
+                }
+            }
+        } else if (e.key === 'Escape') {
+            closeCompaniesModal();
+        }
+    };
+}
+
+// Global Exports
+window.openCompaniesModal = openCompaniesModal;
+window.closeCompaniesModal = closeCompaniesModal;
+window.renderModalCompanies = renderModalCompanies;
